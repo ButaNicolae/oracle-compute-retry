@@ -1,0 +1,26 @@
+{
+  "region": "eu-frankfurt-1",
+  "shape": "VM.Standard.A1.Flex",
+  "display_name": "oracle-a1-vm",
+  "ocpus": 2,
+  "memory_gbs": 12,
+  "boot_volume_gbs": 150,
+  "boot_volume_vpus_per_gb": 10,
+  "assign_public_ip": true,
+  "availability_domains": [
+    "YOUR-AD-PREFIX:EU-FRANKFURT-1-AD-1",
+    "YOUR-AD-PREFIX:EU-FRANKFURT-1-AD-2",
+    "YOUR-AD-PREFIX:EU-FRANKFURT-1-AD-3"
+  ],
+  "retry_interval_minutes": 15,
+  "monitor_wait_seconds": 90,
+  "token_max_age_hours": 23,
+  "max_ambiguous_resends": 3,
+  "max_read_failures": 6,
+  "free_limits": { "a1_ocpus": 2, "a1_memory_gbs": 12, "block_storage_gbs": 200 },
+  "state_branch": "state",
+  "state_path": "state.json",
+  "workflow_file": "provision.yml",
+  "disable_workflow_on_terminal": true,
+  "notify_every_run": true
+}

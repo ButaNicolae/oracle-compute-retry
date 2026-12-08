@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.pem
+*.key
+*.key.pub
+.env
+.env.*
+local-state.json
+config.local.json

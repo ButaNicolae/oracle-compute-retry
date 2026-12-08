@@ -1,0 +1,77 @@
+name: provision
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run (no OCI) | preflight (read-only OCI) | notify-test | live (needs repo vars)"
+        type: choice
+        default: dry-run
+        options: [dry-run, preflight, notify-test, live]
+  schedule:
+    # Mixed cadence, ~60 runs/day (~1800 billable min/30 days at <=60 s per run):
+    # even hours -> :07 :27 :47 (every 20 min), odd hours -> :07 :37 (every 30 min).
+    # GitHub may delay scheduled runs. Does nothing (job skipped, 0 minutes) unless
+    # repo variable LIVE_ENABLED == 'true'.
+    - cron: "7,27,47 0-22/2 * * *"
+    - cron: "7,37 1-23/2 * * *"
+
+# Never two runs at once; queued runs wait instead of being cancelled.
+concurrency:
+  group: oracle-provision
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # state branch commits (contents API)
+  actions: write    # disable this workflow after a terminal state
+
+jobs:
+  provision:
+    # Scheduled runs only execute when the owner explicitly enabled live mode.
+    if: github.event_name != 'schedule' || vars.LIVE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      MODE: ${{ github.event_name == 'schedule' && 'live' || inputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install pinned dependencies
+        run: pip install --no-input --disable-pip-version-check -r requirements.txt
+      - name: Run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LIVE_ENABLED: ${{ vars.LIVE_ENABLED }}
+          FREE_TIER_CONFIRMED: ${{ vars.FREE_TIER_CONFIRMED }}
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_PASSPHRASE: ${{ secrets.OCI_PASSPHRASE }}
+          OCI_COMPARTMENT_ID: ${{ secrets.OCI_COMPARTMENT_ID }}
+          OCI_SUBNET_ID: ${{ secrets.OCI_SUBNET_ID }}
+          OCI_IMAGE_ID: ${{ secrets.OCI_IMAGE_ID }}
+          OCI_SSH_PUBLIC_KEY: ${{ secrets.OCI_SSH_PUBLIC_KEY }}
+          OCI_STACK_ID: ${{ secrets.OCI_STACK_ID }}
+          OCI_AVAILABILITY_DOMAINS: ${{ secrets.OCI_AVAILABILITY_DOMAINS }}
+          STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          SMTP_TO: ${{ secrets.SMTP_TO }}
+        run: |
+          if [ "$MODE" = "notify-test" ]; then
+            python -m scripts.notify
+          else
+            python -m scripts.provision --mode "$MODE"
+          fi
