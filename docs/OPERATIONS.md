@@ -14,7 +14,7 @@ Day-to-day notes for running the provisioning workflow.
 | Outcome | Meaning |
 |---|---|
 | out of host capacity | Normal. Oracle has no free A1 capacity right now. Retried later. |
-| cooldown skip | The internal 15 minute pause has not elapsed. No OCI call is made. |
+| cooldown skip | The internal 10 minute pause has not elapsed. No OCI call is made. |
 | 429 | Oracle rate limit. Backoff 1/2/4/8 h with jitter. A Telegram alert is sent on the 1st and 4th. |
 | success | Instance created. Public IP is sent by Telegram and the workflow disables itself. |
 | needs_attention / blocked | Terminal. Read `last_error`, fix the cause, then `python -m scripts.statectl reset`. |

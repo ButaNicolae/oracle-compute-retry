@@ -12,7 +12,7 @@
     "YOUR-AD-PREFIX:EU-FRANKFURT-1-AD-2",
     "YOUR-AD-PREFIX:EU-FRANKFURT-1-AD-3"
   ],
-  "retry_interval_minutes": 15,
+  "retry_interval_minutes": 10,
   "monitor_wait_seconds": 90,
   "token_max_age_hours": 23,
   "max_ambiguous_resends": 3,

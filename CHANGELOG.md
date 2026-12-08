@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Cooldown 10 minutes; README section for an external 12 minute `workflow_dispatch` trigger.
 - Process-wide output redaction (tracebacks, logging, warnings); instance names never logged;
   notification errors never carry the token-bearing URL.
 - Safe to run live from a public repo: encrypted state (`STATE_ENCRYPTION_KEY`), plaintext writes refused on public repos,

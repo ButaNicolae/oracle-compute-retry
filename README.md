@@ -12,7 +12,7 @@ approve it (see "Go live").**
 4. Pending/ambiguous request? reconcile by freeform tag `request-id`; resend with the **same** token/payload/AD only within 23 h and ≤3 times, else stop for manual check.
 5. Otherwise read-only preflight: ARM-compatible image, regional public subnet, no existing non-terminated A1 instance (paginated), storage ≤ 200 GB, no active Resource Manager job on the stack. Any A1 found ⇒ stop + notify. Cannot verify ⇒ no launch.
 6. Persist pending token/AD/payload hash **before** `launch_instance(opc_retry_token=…)`; SDK retries disabled, timeouts 10 s/60 s.
-7. Outcomes: out of host capacity ⇒ rotate AD, wait 15 min (log only, no alert). 429 ⇒ backoff 1/2/4/8 h (+0–120 s jitter, longer `Retry-After` wins), same AD, alert on first and on plateau. Timeout/5xx ⇒ keep token, no rotation, reconcile next run. Auth/quota/config/unknown ⇒ terminal + immediate alert. Accepted ≠ RUNNING: monitored (≤90 s per run, then next run); on RUNNING → public IP → alert → terminal → workflow disabled.
+7. Outcomes: out of host capacity ⇒ rotate AD, wait 10 min (log only, no alert). 429 ⇒ backoff 1/2/4/8 h (+0–120 s jitter, longer `Retry-After` wins), same AD, alert on first and on plateau. Timeout/5xx ⇒ keep token, no rotation, reconcile next run. Auth/quota/config/unknown ⇒ terminal + immediate alert. Accepted ≠ RUNNING: monitored (≤90 s per run, then next run); on RUNNING → public IP → alert → terminal → workflow disabled.
 Nothing is ever deleted; Terraform is never touched.
 
 ## Files
@@ -88,6 +88,21 @@ python -m scripts.statectl show     # decrypt and print
 python -m scripts.statectl reset    # status=idle after a terminal state
 ```
 From your phone: GitHub app → repo → Actions (logs); you get the result by Telegram/SMTP.
+
+## External trigger (recommended)
+GitHub may delay or skip `schedule` runs for hours. For a reliable cadence, let an external cron service
+call the `workflow_dispatch` API every 12 minutes (the internal 10 minute cooldown stays below that gap):
+1. Fine-grained token: GitHub → Settings → Developer settings → Fine-grained tokens → Generate. Repository
+   access: **only this repository**. Permissions: **Actions: Read and write** (nothing else). Pick an expiry
+   and note the date; dispatches stop when it expires.
+2. In the cron service (e.g. cron-job.org) create a job: every 12 minutes, `POST`
+   `https://api.github.com/repos/OWNER/REPO/actions/workflows/provision.yml/dispatches`, headers
+   `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`,
+   body `{"ref":"main","inputs":{"mode":"live"}}`. Success is HTTP 204.
+3. Live still requires `LIVE_ENABLED=true` and `FREE_TIER_CONFIRMED=true`; overlapping runs queue
+   (`concurrency`), and the cooldown prevents back-to-back OCI calls. After success the workflow disables
+   itself, so dispatches start failing: then delete the cron job and the token.
+The token can start/cancel runs and disable workflows, but it cannot read secrets.
 
 ## Running live from a public repository
 Safe to do **only with these in place** (all enforced by the code, not just by convention):
