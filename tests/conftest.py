@@ -141,6 +141,14 @@ class Env:
         sm.save()
 
 
+@pytest.fixture(autouse=True)
+def _clear_runtime_sensitive():
+    from scripts import config
+    config._RUNTIME_SENSITIVE.clear()
+    yield
+    config._RUNTIME_SENSITIVE.clear()
+
+
 @pytest.fixture
 def env(tmp_path):
     return Env(tmp_path)

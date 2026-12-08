@@ -1,9 +1,12 @@
 """Config loading/validation and secret redaction. No network access here."""
 from __future__ import annotations
 
+import atexit
+import io
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -127,10 +130,18 @@ def check_secrets(secrets: dict, *, need_oci: bool, need_stack: bool) -> None:
         raise ConfigError("; ".join(problems))
 
 
+_RUNTIME_SENSITIVE: set[str] = set()
+
+
+def register_sensitive(*values) -> None:
+    """Values learned at runtime (e.g. names of existing instances) that must never reach the logs."""
+    _RUNTIME_SENSITIVE.update(str(v) for v in values if v and len(str(v)) >= 4)
+
+
 def redact(text: str, secrets: dict | None = None) -> str:
     """Remove known secret values, PEM blocks, bot tokens, OCIDs, IPv4 addresses and AD names from text."""
     text = str(text)
-    values = set()
+    values = set(_RUNTIME_SENSITIVE)
     for k, v in (secrets or {}).items():
         if k in SENSITIVE_ENV and v and len(v) >= 4:
             values.add(v)
@@ -145,3 +156,43 @@ def redact(text: str, secrets: dict | None = None) -> str:
     text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[REDACTED IP]", text)
     text = re.sub(r"\b[A-Za-z0-9]{3,8}:[A-Z0-9]+(?:-[A-Z0-9]+)*-AD-\d+\b", "[REDACTED AD]", text, flags=re.I)
     return text
+
+
+class RedactingStream(io.TextIOBase):
+    """Line-buffered wrapper: every byte the process writes (print, tracebacks, logging, warnings) is redacted."""
+
+    def __init__(self, inner, secrets: dict):
+        self._inner, self._secrets, self._buf = inner, secrets, ""
+
+    def writable(self) -> bool:
+        return True
+
+    @property
+    def encoding(self):
+        return getattr(self._inner, "encoding", "utf-8")
+
+    def write(self, s) -> int:
+        self._buf += str(s)
+        if "\n" in self._buf:
+            head, self._buf = self._buf.rsplit("\n", 1)
+            self._inner.write(redact(head, self._secrets) + "\n")
+        return len(s)
+
+    def flush(self) -> None:
+        try:
+            if self._buf:
+                self._inner.write(redact(self._buf, self._secrets))
+                self._buf = ""
+            self._inner.flush()
+        except (ValueError, OSError):  # inner stream already closed (interpreter shutdown, test capture)
+            pass
+
+
+def install_redacting_output(secrets: dict) -> None:
+    """Public repos have public logs: route stdout AND stderr through redact() for the whole process."""
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if not isinstance(stream, RedactingStream):
+            wrapped = RedactingStream(stream, secrets)
+            setattr(sys, name, wrapped)
+            atexit.register(wrapped.flush)

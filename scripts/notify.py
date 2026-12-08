@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-from .config import SMTP_SECRETS, TELEGRAM_SECRETS, redact
+from .config import SMTP_SECRETS, TELEGRAM_SECRETS, install_redacting_output, redact
 from .state import iso, now_utc
 
 
@@ -46,6 +46,8 @@ class Notifier:
             raise NotifyError(f"telegram HTTP {e.code}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise NotifyError(f"telegram network error: {type(e).__name__}") from None
+        except Exception as e:  # noqa: BLE001 - never let an exception carry the token-bearing URL
+            raise NotifyError(f"telegram error: {type(e).__name__}") from None
         if not body.get("ok"):
             raise NotifyError("telegram rejected the message")
 
@@ -67,7 +69,7 @@ class Notifier:
             with srv:
                 srv.login(s["SMTP_USERNAME"], s["SMTP_PASSWORD"])
                 srv.send_message(msg)
-        except (smtplib.SMTPException, OSError, ValueError) as e:
+        except Exception as e:  # noqa: BLE001 - type name only, never the message
             raise NotifyError(f"smtp error: {type(e).__name__}") from None
 
     def send_channel(self, channel: str, subject: str, text: str) -> None:
@@ -113,7 +115,9 @@ class Notifier:
 def main(argv=None) -> int:
     """`python -m scripts.notify` sends a test notification. Never touches OCI."""
     from .config import load_secrets
-    n = Notifier(load_secrets())
+    secrets = load_secrets()
+    install_redacting_output(secrets)
+    n = Notifier(secrets)
     if not n.channels:
         print("No notification channel configured (set Telegram and/or SMTP secrets).")
         return 2

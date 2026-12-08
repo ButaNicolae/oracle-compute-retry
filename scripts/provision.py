@@ -16,7 +16,15 @@ import uuid
 from datetime import timedelta
 
 from . import ocigw
-from .config import ConfigError, check_secrets, load_config, load_secrets, redact
+from .config import (
+    ConfigError,
+    check_secrets,
+    install_redacting_output,
+    load_config,
+    load_secrets,
+    redact,
+    register_sensitive,
+)
 from .notify import Notifier
 from .ocigw import OciError, ssh_user_for
 from .state import GitHubStore, LocalStore, StateError, StateManager, is_terminal, iso, now_utc, parse_iso, parse_key
@@ -181,11 +189,13 @@ class Runner:
         if getattr(sub, "availability_domain", None):
             pf.block("SUBNET_AD_SPECIFIC", "subnet is AD-specific; rotation across ADs would fail")
         insts = self.gw.list_instances()
+        register_sensitive(*(getattr(i, "display_name", None) for i in insts))
         a1 = [i for i in insts if i.shape.startswith(ocigw.A1_PREFIX) and i.lifecycle_state != "TERMINATED"]
-        pf.info["a1_instances"] = [(i.display_name, i.lifecycle_state) for i in a1]
+        # States only: instance names are user data and would end up in public logs.
+        pf.info["a1_instances"] = [i.lifecycle_state for i in a1]
         if a1:
-            pf.block("A1_EXISTS", f"{len(a1)} A1 instance(s) already exist: "
-                     + ", ".join(f"{i.display_name}[{i.lifecycle_state}]" for i in a1))
+            pf.block("A1_EXISTS", f"{len(a1)} A1 instance(s) already exist (states: "
+                     + ", ".join(i.lifecycle_state for i in a1) + "); check Compute > Instances")
         used = self.gw.storage_used_gb()
         pf.info["storage_used_gb"] = used
         limit = cfg["free_limits"]["block_storage_gbs"]
@@ -293,7 +303,9 @@ class Runner:
         if self.st["instance_id"]:
             return self.monitor()
         p = self.st["pending"]
-        found = [i for i in self.gw.list_instances() if (i.freeform_tags or {}).get("request-id") == p["request_id"]]
+        insts = self.gw.list_instances()
+        register_sensitive(*(getattr(i, "display_name", None) for i in insts))
+        found = [i for i in insts if (i.freeform_tags or {}).get("request-id") == p["request_id"]]
         live = [i for i in found if i.lifecycle_state != "TERMINATED"]
         if live:
             self.st.update(instance_id=live[0].id, status="accepted", pending=None)
@@ -411,9 +423,10 @@ def main(argv=None) -> int:
     ap.add_argument("--config", default="config.json")
     ap.add_argument("--local-state")
     args = ap.parse_args(argv)
+    secrets = load_secrets()
+    install_redacting_output(secrets)  # before anything can print, warn or raise
     try:
         cfg = load_config(args.config)
-        secrets = load_secrets()
         check_secrets(secrets, need_oci=args.mode != "dry-run", need_stack=args.mode != "dry-run")
         notifier = Notifier(secrets)
         if args.mode == "live" and not (os.environ.get("LIVE_ENABLED") == "true"

@@ -92,7 +92,8 @@ From your phone: GitHub app → repo → Actions (logs); you get the result by T
 ## Running live from a public repository
 Safe to do **only with these in place** (all enforced by the code, not just by convention):
 - **State is encrypted.** The `state` branch is public, but `state.json` is AES-GCM ciphertext (key = secret `STATE_ENCRYPTION_KEY`). It holds the instance IP and OCID, so on a public (or unknown-visibility) repo a write **without** the key is refused (`REFUSED ... plaintext state`).
-- **Logs are masked.** Public repos have public Actions logs. Everything printed goes through `redact()`, which removes secret values, PEM blocks, bot tokens, OCIDs, **IPv4 addresses** and **availability-domain names**. The real IP/OCID is only delivered by Telegram/SMTP.
+- **Logs are masked.** Public repos have public Actions logs. stdout and stderr of the whole process are wrapped,
+  so prints, tracebacks, library logging and warnings all go through `redact()`, which removes secret values, PEM blocks, bot tokens, OCIDs, **IPv4 addresses** and **availability-domain names**. The real IP/OCID is only delivered by Telegram/SMTP.
 - **Tenancy-specific values live in secrets, not files.** `OCI_AVAILABILITY_DOMAINS` overrides `availability_domains`, so the committed `config.json` only has placeholders. Do not put your real AD prefix, VM name or OCIDs in `config.json`.
 - **No secrets for forks/PRs.** `provision.yml` runs only on `schedule` and `workflow_dispatch` (collaborators only); `ci.yml` uses `pull_request` (no secrets, read-only token). Never switch either to `pull_request_target`.
 - Remaining public signals: run history (times, success/failure) and commit times on the `state` branch. Neither contains IPs, OCIDs or keys.
