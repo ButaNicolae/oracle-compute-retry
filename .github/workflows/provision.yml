@@ -9,12 +9,10 @@ on:
         default: dry-run
         options: [dry-run, preflight, notify-test, live]
   schedule:
-    # Mixed cadence, ~60 runs/day (~1800 billable min/30 days at <=60 s per run):
-    # even hours -> :07 :27 :47 (every 20 min), odd hours -> :07 :37 (every 30 min).
-    # GitHub may delay scheduled runs. Does nothing (job skipped, 0 minutes) unless
+    # Every 10 minutes (:07 :17 ... :57, off the top of the hour), 144 runs/day. Free on a public repo.
+    # GitHub may delay or skip scheduled runs. Does nothing (job skipped) unless
     # repo variable LIVE_ENABLED == 'true'.
-    - cron: "7,27,47 0-22/2 * * *"
-    - cron: "7,37 1-23/2 * * *"
+    - cron: "7-59/10 * * * *"
 
 # Never two runs at once; queued runs wait instead of being cancelled.
 concurrency:

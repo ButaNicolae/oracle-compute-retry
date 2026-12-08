@@ -14,7 +14,7 @@ Day-to-day notes for running the provisioning workflow.
 | Outcome | Meaning |
 |---|---|
 | out of host capacity | Normal. Oracle has no free A1 capacity right now. Retried later. |
-| cooldown skip | The internal 10 minute pause has not elapsed. No OCI call is made. |
+| cooldown skip | The internal 5 minute pause has not elapsed. No OCI call is made. |
 | 429 | Oracle rate limit. Backoff 1/2/4/8 h with jitter. A Telegram alert is sent on the 1st and 4th. |
 | success | Instance created. Public IP is sent by Telegram and the workflow disables itself. |
 | needs_attention / blocked | Terminal. Read `last_error`, fix the cause, then `python -m scripts.statectl reset`. |
@@ -36,7 +36,8 @@ always works. If cron stays too sparse, an external trigger can call the
 
 ## Cost
 
-Each run takes about 55 seconds of job time and is billed as 1 minute.
-At roughly 60 runs/day the budget is about 1800 minutes per month, inside
-the 2000 free minutes of the Free plan. Never run this together with another
+The cron runs every 10 minutes (144 runs/day). This is free only because the
+repository is public; a private repository would exceed the 2000 free minutes.
+Longer pauses happen only after an HTTP 429 from Oracle (1/2/4/8 h backoff).
+Never run this together with another
 system that creates the same instance (for example Cloud Shell scripts).

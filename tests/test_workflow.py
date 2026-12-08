@@ -9,12 +9,13 @@ TRIGGERS = WF.get("on") or WF.get(True)  # PyYAML parses `on` as boolean True
 
 def test_triggers_and_cron():
     assert "workflow_dispatch" in TRIGGERS
-    assert TRIGGERS["schedule"] == [{"cron": "7,27,47 0-22/2 * * *"}, {"cron": "7,37 1-23/2 * * *"}]
+    assert TRIGGERS["schedule"] == [{"cron": "7-59/10 * * * *"}]
 
 
-def test_cron_runs_per_day_fit_budget():
-    per_day = 12 * 3 + 12 * 2
-    assert per_day * 30 <= 1800
+def test_cooldown_shorter_than_cron_gap():
+    import json
+    for f in ("config.json", "config.example.json"):
+        assert json.loads(Path(f).read_text())["retry_interval_minutes"] < 10, f
 
 
 def test_concurrency_never_cancels():

@@ -6,13 +6,13 @@ on an AES-GCM **encrypted** `state` branch, notifications by Telegram and/or SMT
 approve it (see "Go live").**
 
 ## How it works
-1. Cron mixed cadence (even hours :07/:27/:47, odd hours :07/:37; 60 runs/day) → job runs only if repo variable `LIVE_ENABLED=true`; otherwise it is skipped (0 minutes).
+1. Cron every 10 minutes (:07, :17 … :57; 144 runs/day) → job runs only if repo variable `LIVE_ENABLED=true`; otherwise it is skipped (0 minutes).
 2. Load and decrypt `state.json` from branch `state` (contents API, compare-and-swap). Wrong/missing key ⇒ fail closed. Write failure ⇒ **fail closed**, no launch.
 3. Terminal? stop (and disable the workflow once notifications are delivered). Cooldown not elapsed? exit, no OCI call (also on manual dispatch).
 4. Pending/ambiguous request? reconcile by freeform tag `request-id`; resend with the **same** token/payload/AD only within 23 h and ≤3 times, else stop for manual check.
 5. Otherwise read-only preflight: ARM-compatible image, regional public subnet, no existing non-terminated A1 instance (paginated), storage ≤ 200 GB, no active Resource Manager job on the stack. Any A1 found ⇒ stop + notify. Cannot verify ⇒ no launch.
 6. Persist pending token/AD/payload hash **before** `launch_instance(opc_retry_token=…)`; SDK retries disabled, timeouts 10 s/60 s.
-7. Outcomes: out of host capacity ⇒ rotate AD, wait 10 min (log only, no alert). 429 ⇒ backoff 1/2/4/8 h (+0–120 s jitter, longer `Retry-After` wins), same AD, alert on first and on plateau. Timeout/5xx ⇒ keep token, no rotation, reconcile next run. Auth/quota/config/unknown ⇒ terminal + immediate alert. Accepted ≠ RUNNING: monitored (≤90 s per run, then next run); on RUNNING → public IP → alert → terminal → workflow disabled.
+7. Outcomes: out of host capacity ⇒ rotate AD, wait 5 min (log only, no alert), so every scheduled run tries again. 429 ⇒ backoff 1/2/4/8 h (+0–120 s jitter, longer `Retry-After` wins), same AD, alert on first and on plateau. Timeout/5xx ⇒ keep token, no rotation, reconcile next run. Auth/quota/config/unknown ⇒ terminal + immediate alert. Accepted ≠ RUNNING: monitored (≤90 s per run, then next run); on RUNNING → public IP → alert → terminal → workflow disabled.
 Nothing is ever deleted; Terraform is never touched.
 
 ## Files
@@ -89,21 +89,6 @@ python -m scripts.statectl reset    # status=idle after a terminal state
 ```
 From your phone: GitHub app → repo → Actions (logs); you get the result by Telegram/SMTP.
 
-## External trigger (recommended)
-GitHub may delay or skip `schedule` runs for hours. For a reliable cadence, let an external cron service
-call the `workflow_dispatch` API every 12 minutes (the internal 10 minute cooldown stays below that gap):
-1. Fine-grained token: GitHub → Settings → Developer settings → Fine-grained tokens → Generate. Repository
-   access: **only this repository**. Permissions: **Actions: Read and write** (nothing else). Pick an expiry
-   and note the date; dispatches stop when it expires.
-2. In the cron service (e.g. cron-job.org) create a job: every 12 minutes, `POST`
-   `https://api.github.com/repos/OWNER/REPO/actions/workflows/provision.yml/dispatches`, headers
-   `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`,
-   body `{"ref":"main","inputs":{"mode":"live"}}`. Success is HTTP 204.
-3. Live still requires `LIVE_ENABLED=true` and `FREE_TIER_CONFIRMED=true`; overlapping runs queue
-   (`concurrency`), and the cooldown prevents back-to-back OCI calls. After success the workflow disables
-   itself, so dispatches start failing: then delete the cron job and the token.
-The token can start/cancel runs and disable workflows, but it cannot read secrets.
-
 ## Running live from a public repository
 Safe to do **only with these in place** (all enforced by the code, not just by convention):
 - **State is encrypted.** The `state` branch is public, but `state.json` is AES-GCM ciphertext (key = secret `STATE_ENCRYPTION_KEY`). It holds the instance IP and OCID, so on a public (or unknown-visibility) repo a write **without** the key is refused (`REFUSED ... plaintext state`).
@@ -113,11 +98,11 @@ Safe to do **only with these in place** (all enforced by the code, not just by c
 - **No secrets for forks/PRs.** `provision.yml` runs only on `schedule` and `workflow_dispatch` (collaborators only); `ci.yml` uses `pull_request` (no secrets, read-only token). Never switch either to `pull_request_target`.
 - Remaining public signals: run history (times, success/failure) and commit times on the `state` branch. Neither contains IPs, OCIDs or keys.
 - GitHub may auto-disable scheduled workflows on a public repo after 60 days without repository activity; re-enable it if runs stop.
-- Public repos get unlimited Actions minutes, so the minute budget below only matters for private repos.
+- Public repos get unlimited Actions minutes on standard runners, which is what makes the 10 minute cadence free.
 
 ## Cost (verify; not guaranteed)
-- Mixed cadence = 60 runs/day ≈ **1,800 runs / 30 days** (a plain 30 min cadence would be 1,440). Each job is billed rounded **up per minute**, so ≈1,800 billable minutes if a run takes ≤1 min (leaves ~200 of 2,000), **3,600 if it takes 1–2 min**. Private repos on GitHub Free include 2,000 minutes/month (per their pricing docs; confirm in your Billing page). A run with dependency install may exceed 1 min: **measure with a `dry-run`** before going live. If runs take >1 min, switch to the 30 min cadence (`7,37 * * * *`, 1,440 min) or accept the budget.
-- 10-minute cadence (≥4,320 min/month) exceeds the free quota: **not enabled**; requires your explicit approval and set `retry_interval_minutes` ≈ 8 (cooldown must stay below the cron gap, otherwise runs are billed but skipped).
+- Cron every 10 minutes = 144 runs/day. On a **public** repository standard GitHub-hosted runners are free with
+  no minute quota; on a private repository this cadence (~4,300 min/month) would exceed the 2,000 free minutes.
 - Skipped jobs (`LIVE_ENABLED` unset) and a terminal+disabled workflow consume nothing. Success disables the workflow.
 - OCI: A1 2 OCPU/12 GB + 150 GB boot + ephemeral public IP are within the documented Always Free limits (200 GB block total, shared). Account-level eligibility cannot be checked via API: hence `FREE_TIER_CONFIRMED`. Service limits ≠ free tier ≠ physical capacity.
 
