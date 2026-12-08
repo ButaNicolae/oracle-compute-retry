@@ -9,7 +9,7 @@ on:
         default: dry-run
         options: [dry-run, preflight, notify-test, live]
   schedule:
-    # Every 10 minutes (:07 :17 ... :57, off the top of the hour), 144 runs/day. Free on a public repo.
+    # Every 10 minutes (:07 :17 ... :57, off the top of the hour), 144 runs/day. Free on a public repo. 
     # GitHub may delay or skip scheduled runs. Does nothing (job skipped) unless
     # repo variable LIVE_ENABLED == 'true'.
     - cron: "7-59/10 * * * *"
