@@ -7,9 +7,10 @@ WF = yaml.safe_load(Path(".github/workflows/provision.yml").read_text(encoding="
 TRIGGERS = WF.get("on") or WF.get(True)  # PyYAML parses `on` as boolean True
 
 
-def test_triggers_and_cron():
+def test_triggers_dispatch_only():
+    # Single trigger: external dispatcher. No GitHub cron, so no double triggering.
     assert "workflow_dispatch" in TRIGGERS
-    assert TRIGGERS["schedule"] == [{"cron": "7-59/10 * * * *"}]
+    assert "schedule" not in TRIGGERS
 
 
 def test_cooldown_shorter_than_cron_gap():

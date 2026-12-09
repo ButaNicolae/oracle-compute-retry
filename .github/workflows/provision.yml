@@ -8,11 +8,8 @@ on:
         type: choice
         default: dry-run
         options: [dry-run, preflight, notify-test, live]
-  schedule:
-    # Every 10 minutes (:07 :17 ... :57, off the top of the hour), 144 runs/day. Free on a public repo. 
-    # GitHub may delay or skip scheduled runs. Does nothing (job skipped) unless
-    # repo variable LIVE_ENABLED == 'true'.
-    - cron: "7-59/10 * * * *"
+  # No `schedule:` on purpose. GitHub cron proved unreliable on this repo, so the only
+  # automatic trigger is an external caller of the workflow_dispatch API (see docs).
 
 # Never two runs at once; queued runs wait instead of being cancelled.
 concurrency:
