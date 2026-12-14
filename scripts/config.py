@@ -28,6 +28,7 @@ DEFAULTS = {
     "max_ambiguous_resends": 3, "max_read_failures": 6, "assign_public_ip": True,
     "boot_volume_vpus_per_gb": 10, "state_branch": "state", "state_path": "state.json",
     "workflow_file": "provision.yml", "disable_workflow_on_terminal": True, "notify_every_run": False,
+    "summary_interval_hours": 8,
     "free_limits": {"a1_ocpus": 2, "a1_memory_gbs": 12, "block_storage_gbs": 200},
 }
 REQUIRED_KEYS = ["region", "shape", "display_name", "ocpus", "memory_gbs", "boot_volume_gbs",
@@ -89,6 +90,7 @@ def _validate(d: dict) -> None:
     num("boot_volume_gbs", 47)
     num("retry_interval_minutes", 5)
     num("monitor_wait_seconds", 0, 300)
+    num("summary_interval_hours", 0, 168)
     num("token_max_age_hours", 1, 24)
     num("max_ambiguous_resends", 0, 10)
     num("max_read_failures", 1)

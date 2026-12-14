@@ -41,3 +41,11 @@ repository is public; a private repository would exceed the 2000 free minutes.
 Longer pauses happen only after an HTTP 429 from Oracle (1/2/4/8 h backoff).
 Never run this together with another
 system that creates the same instance (for example Cloud Shell scripts).
+
+## Telegram messages
+
+- Immediate alerts: success (with the public IP), terminal states, errors, and
+  429 on the 1st and 4th occurrence. Capacity failures alone never alert.
+- Heartbeat: one summary message every `summary_interval_hours` (default 8),
+  showing the last outcome, attempt count and next AD. Set it to `0` to turn
+  the heartbeat off, or set `notify_every_run` to `true` for a message on every run.

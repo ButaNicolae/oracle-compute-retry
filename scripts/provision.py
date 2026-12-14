@@ -400,6 +400,20 @@ def send_run_summary(runner, notifier, rc) -> None:
             runner.log(f"run summary via {ch} failed: {type(e).__name__}")
 
 
+SUMMARY_SLACK = timedelta(minutes=5)  # runs are ~10 min apart: avoid drifting the heartbeat later each cycle
+
+
+def should_send_summary(cfg, state, rc, now) -> bool:
+    """Errors always; otherwise one heartbeat every summary_interval_hours (0 = never)."""
+    if cfg.get("notify_every_run") or rc != EXIT_OK:
+        return True
+    hours = cfg.get("summary_interval_hours") or 0
+    if not hours:
+        return False
+    last = parse_iso(state.get("last_summary_at"))
+    return last is None or now - last >= timedelta(hours=hours) - SUMMARY_SLACK
+
+
 def make_store(cfg, args, writes=True):
     repo, token = os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_TOKEN")
     if args.local_state:
@@ -463,8 +477,14 @@ def main(argv=None) -> int:
     disabler = WorkflowDisabler(repo, token, cfg["workflow_file"]) if repo and token else None
     runner = Runner(cfg, secrets, sm, gw, notifier, disabler=disabler, run_url=run_url)
     rc = runner.run()
-    if cfg.get("notify_every_run"):
+    now = now_utc()
+    if should_send_summary(cfg, runner.st, rc, now):
         send_run_summary(runner, notifier, rc)
+        runner.st["last_summary_at"] = iso(now)
+        try:
+            runner.save()
+        except StateError as e:  # best effort: a lost marker only means one extra heartbeat
+            runner.log(f"could not record summary time: {redact(e, secrets)}")
     return rc
 
 

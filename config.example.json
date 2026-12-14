@@ -22,5 +22,6 @@
   "state_path": "state.json",
   "workflow_file": "provision.yml",
   "disable_workflow_on_terminal": true,
-  "notify_every_run": true
+  "notify_every_run": false,
+  "summary_interval_hours": 8
 }

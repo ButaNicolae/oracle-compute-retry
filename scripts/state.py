@@ -36,6 +36,7 @@ INITIAL_STATE = {
     "instance_id": None,
     "public_ip": None,
     "last_error": None,
+    "last_summary_at": None,  # last heartbeat/summary message sent
     "notifications": {},  # key -> {subject, text, created_at, done, channels_done, attempts}
     "updated_at": None,
 }
